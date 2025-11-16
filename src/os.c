@@ -135,6 +135,7 @@ void mi_ext_set_win32_allocators(const mi_ext_win32_allocators_t * allocators)
 
 LPVOID _mi_win_call_virtual_alloc(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect)
 {
+  _mi_verbose_message("pdeng6: _mi_win_call_virtual_alloc called for size %zu KB\n", dwSize/1024);
 #if MI_USE_EXTERNAL_ALLOCATORS
   return (*pVirtualAlloc)(lpAddress, dwSize, flAllocationType, flProtect);
 #else
@@ -322,7 +323,10 @@ static void* mi_win_virtual_allocx(void* addr, size_t size, size_t try_alignment
       param.Type = MemExtendedParameterAddressRequirements;
       param.Pointer = &reqs;
       void* p = (*pVirtualAlloc2)(GetCurrentProcess(), addr, size, flags, PAGE_READWRITE, &param, 1);
-      if (p != NULL) return p;
+      if (p != NULL) {
+        _mi_verbose_message("pdeng6: pVirtualAlloc2 success for size %zu KB\n", size/1024);
+        return p;
+      }
   }
   // fall through if VirtualAlloc2 is unavailable or we don't need to align...
 
@@ -1048,6 +1052,7 @@ static void* mi_os_alloc_huge_os_pagesx(void* addr, size_t size, int numa_node)
   if (pVirtualAlloc2 != NULL && numa_node >= 0) {
     params[0].Type = MemExtendedParameterNumaNode;
     params[0].ULong = (unsigned)numa_node;
+    _mi_verbose_message("pdeng6: pVirtualAlloc2 will be invoked for size %zu KB\n", size/1024);
     return (*pVirtualAlloc2)(GetCurrentProcess(), addr, size, flags, PAGE_READWRITE, params, 1);
   }
   #else
@@ -1166,6 +1171,7 @@ void* _mi_os_alloc_huge_os_pages(size_t pages, int numa_node, mi_msecs_t max_mse
     // success, record it
     _mi_stat_increase(&_mi_stats_main.committed, MI_HUGE_OS_PAGE_SIZE);
     _mi_stat_increase(&_mi_stats_main.reserved, MI_HUGE_OS_PAGE_SIZE);
+    _mi_verbose_message("pdeng6: successfully reserved 1 hugepage(maybe falled back to large pages) for huge page id %zu\n", page);
 
     // check for timeout
     if (max_msecs > 0) {
