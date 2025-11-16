@@ -509,6 +509,7 @@ static void mi_detect_cpu_features(void) {
 
 // Initialize the process; called by thread_init or the process loader
 void mi_process_init(void) mi_attr_noexcept {
+  // _mi_add_output();
   // ensure we are called once
   if (_mi_process_is_initialized) return;
   _mi_process_is_initialized = true;

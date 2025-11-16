@@ -40,6 +40,7 @@ void       _mi_verbose_message(const char* fmt, ...);
 void       _mi_trace_message(const char* fmt, ...);
 void       _mi_options_init(void);
 void       _mi_error_message(int err, const char* fmt, ...);
+void       _mi_add_output(void);
 
 // random.c
 void       _mi_random_init(mi_random_ctx_t* ctx);

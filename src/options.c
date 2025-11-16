@@ -106,12 +106,10 @@ void _mi_options_init(void) {
   // called on process load; should not be called before the CRT is initialized!
   // (e.g. do not call this from process_init as that may run before CRT initialization)
 
-#ifdef MI_MSG_OUTPUT_TO_FILE
-  mi_add_file_output();
-#else
-  mi_add_stderr_output(); // now it safe to use stderr for output
-#endif
-
+  _mi_add_output();
+  // _mi_options_init called even with overrided binn2(by mimalloc)
+  // If uncomment next line in above situation, process exit
+  // exit(0);
   for(int i = 0; i < _mi_option_last; i++ ) {
     mi_option_t option = (mi_option_t)i;
     long l = mi_option_get(option); UNUSED(l); // initialize
@@ -217,7 +215,7 @@ static void mi_out_file(const char* msg, void* arg) {
 
         char filename[MAX_PATH]; // MAX_PATH is defined in windows.h
         // Use sprintf_s (Windows safe version) to create the filename
-        sprintf_s(filename, MAX_PATH, "C:\\Users\\pande\\Documents\\mimalloc_log_thread_%lu.txt", thread_id);
+        sprintf_s(filename, MAX_PATH, "D:\\LiuJia\\lyra_logs\\mimalloc\\mimalloc_log_thread_%lu.txt", thread_id);
 
         // Step 4.2: Open *this thread's* own log file
         //    (Note: using "w" for write/overwrite mode. "a" for append would also work)
@@ -329,6 +327,17 @@ static void mi_add_file_output() {
   mi_assert_internal(mi_out_default == NULL);
   mi_out_buf_flush(&mi_out_file, false, NULL); // flush current contents to stderr
   mi_out_default = &mi_out_file;           // and add stderr to the delayed output
+}
+
+void _mi_add_output(void) {
+  if (mi_out_default)
+    return;
+
+#ifdef MI_MSG_OUTPUT_TO_FILE
+  mi_add_file_output();
+#else
+  mi_add_stderr_output(); // now it safe to use stderr for output
+#endif
 }
 
 // --------------------------------------------------------
