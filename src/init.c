@@ -19,14 +19,18 @@ const mi_page_t _mi_page_empty = {
   false,   // is_zero
   0,       // retire_expire
   NULL,    // free
-  #if MI_ENCODE_FREELIST
+  // BEGIN EPIC MOD - Check for MI_ENCODE_FREELIST definition before using it
+  #if (defined(MI_ENCODE_FREELIST) && MI_ENCODE_FREELIST)
+  // END EPIC MOD
   { 0, 0 },
   #endif
   0,       // used
   0,       // xblock_size
   NULL,    // local_free
-  ATOMIC_VAR_INIT(0), // xthread_free
-  ATOMIC_VAR_INIT(0), // xheap
+// BEGIN EPIC MOD  - Fix ATOMIC_VAR_INIT deprecation in LLVM/Clang 15
+  (uintptr_t)0, // xthread_free
+  (uintptr_t)0, // xheap
+// END EPIC MOD
   NULL, NULL
   #if MI_INTPTR_SIZE==8
   , { 0 }  // padding
@@ -106,7 +110,9 @@ mi_decl_cache_align const mi_heap_t _mi_heap_empty = {
   NULL,
   MI_SMALL_PAGES_EMPTY,
   MI_PAGE_QUEUES_EMPTY,
-  ATOMIC_VAR_INIT(NULL),
+// BEGIN EPIC MOD  - Fix ATOMIC_VAR_INIT deprecation in LLVM/Clang 15
+  NULL,
+// END EPIC MOD
   0,                // tid
   0,                // cookie
   { 0, 0 },         // keys
@@ -146,7 +152,9 @@ mi_heap_t _mi_heap_main = {
   &tld_main,
   MI_SMALL_PAGES_EMPTY,
   MI_PAGE_QUEUES_EMPTY,
-  ATOMIC_VAR_INIT(NULL),
+// BEGIN EPIC MOD  - Fix ATOMIC_VAR_INIT deprecation in LLVM/Clang 15
+  NULL,
+// END EPIC MOD
   0,                // thread id
   0,                // initial cookie
   { 0, 0 },         // the key of the main heap can be fixed (unlike page keys that need to be secure!)
@@ -541,12 +549,17 @@ static void mi_process_done(void) {
   FlsFree(mi_fls_key);            // call thread-done on all threads to prevent dangling callback pointer if statically linked with a DLL; Issue #208
   #endif
   
+  // BEGIN EPIC MOD
+  // We do not repeatedly load/unload modules that statically link with mimalloc,
+  // so we can skip the mi_collect call on exit, significantly reducing the process shutdown time.
+  #if 0
   #if (MI_DEBUG != 0) || !defined(MI_SHARED_LIB)  
   // free all memory if possible on process exit. This is not needed for a stand-alone process
   // but should be done if mimalloc is statically linked into another shared library which
   // is repeatedly loaded/unloaded, see issue #281.
   mi_collect(true /* force */ );
   #endif
+  #endif // END EPIC MOD
 
   if (mi_option_is_enabled(mi_option_show_stats) || mi_option_is_enabled(mi_option_verbose)) {
     mi_stats_print(NULL);
@@ -594,7 +607,9 @@ static void mi_process_done(void) {
     return 0;
   }
   typedef int(*_crt_cb)(void);
-  #ifdef _M_X64
+  // BEGIN EPIC MOD  - Added _M_ARM64EC support
+  #if defined(_M_X64) || defined(_M_ARM64EC) || defined(_M_ARM64)
+  // END EPIC MOD
     __pragma(comment(linker, "/include:" "_mi_msvc_initu"))
     #pragma section(".CRT$XIU", long, read)
   #else

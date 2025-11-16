@@ -21,7 +21,9 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_CACHE_FIELDS     (16)
 #define MI_CACHE_MAX        (MI_BITMAP_FIELD_BITS*MI_CACHE_FIELDS)       // 1024 on 64-bit
 
-#define BITS_SET()          ATOMIC_VAR_INIT(UINTPTR_MAX)
+// BEGIN EPIC MOD - Remove ATOMIC_VAR_INIT as it is deprecated in LLVM/Clang 15.0.1
+#define BITS_SET()          UINTPTR_MAX
+// END EPIC MOD
 #define MI_CACHE_BITS_SET   MI_INIT16(BITS_SET)
 
 typedef struct mi_cache_slot_s {
@@ -225,7 +227,7 @@ mi_decl_noinline bool _mi_segment_cache_push(void* start, size_t size, size_t me
 #define MI_SEGMENT_MAP_SIZE  (MI_SEGMENT_MAP_BITS / 8)
 #define MI_SEGMENT_MAP_WSIZE (MI_SEGMENT_MAP_SIZE / MI_INTPTR_SIZE)
 
-static _Atomic(uintptr_t)mi_segment_map[MI_SEGMENT_MAP_WSIZE];  // 2KiB per TB with 64MiB segments
+static _Atomic(uintptr_t) mi_segment_map[MI_SEGMENT_MAP_WSIZE];  // 2KiB per TB with 64MiB segments
 
 static size_t mi_segment_map_index_of(const mi_segment_t* segment, size_t* bitidx) {
   mi_assert_internal(_mi_ptr_segment(segment) == segment); // is it aligned on MI_SEGMENT_SIZE?
