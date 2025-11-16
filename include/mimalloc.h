@@ -87,6 +87,8 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_attr_alloc_align(p)
 #endif
 
+#define MI_USE_EXTERNAL_ALLOCATORS 1
+
 // ------------------------------------------------------
 // Includes
 // ------------------------------------------------------
