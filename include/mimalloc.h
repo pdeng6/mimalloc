@@ -88,6 +88,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #endif
 
 #define MI_USE_EXTERNAL_ALLOCATORS 1
+#define MI_MSG_OUTPUT_TO_FILE 1
 
 // ------------------------------------------------------
 // Includes

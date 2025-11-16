@@ -23,6 +23,7 @@ static uintptr_t mi_max_error_count   = 16; // stop outputting errors after this
 static uintptr_t mi_max_warning_count = 16; // stop outputting warnings after this
 
 static void mi_add_stderr_output();
+static void mi_add_file_output();
 
 int mi_version(void) mi_attr_noexcept {
   return MI_MALLOC_VERSION;
@@ -30,6 +31,7 @@ int mi_version(void) mi_attr_noexcept {
 
 #ifdef _WIN32
 #include <conio.h>
+#include <windows.h> // Need GetCurrentThreadId
 #endif
 
 // --------------------------------------------------------
@@ -62,8 +64,8 @@ static mi_option_desc_t options[_mi_option_last] =
 #else
   { 0, UNINIT, MI_OPTION(show_errors) },
 #endif
-  { 0, UNINIT, MI_OPTION(show_stats) },
-  { 0, UNINIT, MI_OPTION(verbose) },
+  { 1, UNINIT, MI_OPTION(show_stats) },
+  { 1, UNINIT, MI_OPTION(verbose) },
 
   // the following options are experimental and not all combinations make sense.
   { 1, UNINIT, MI_OPTION(eager_commit) },        // commit per segment directly (8MiB)  (but see also `eager_commit_delay`)
@@ -103,7 +105,13 @@ static void mi_option_init(mi_option_desc_t* desc);
 void _mi_options_init(void) {
   // called on process load; should not be called before the CRT is initialized!
   // (e.g. do not call this from process_init as that may run before CRT initialization)
+
+#ifdef MI_MSG_OUTPUT_TO_FILE
+  mi_add_file_output();
+#else
   mi_add_stderr_output(); // now it safe to use stderr for output
+#endif
+
   for(int i = 0; i < _mi_option_last; i++ ) {
     mi_option_t option = (mi_option_t)i;
     long l = mi_option_get(option); UNUSED(l); // initialize
@@ -173,6 +181,71 @@ static void mi_out_stderr(const char* msg, void* arg) {
   fputs(msg, stderr);
   #endif
 }
+
+#ifdef MI_MSG_OUTPUT_TO_FILE
+
+// 1. This is a TLS (Thread-Local Storage) variable.
+//    Each thread will get its own *private, independent* copy of g_mi_thread_log_file.
+//    The file handle for thread A will be completely different from the handle for thread B.
+//    We use NULL to mark that "this thread" has not opened its log file yet.
+__declspec(thread) static FILE* g_mi_thread_log_file = NULL;
+
+
+// 2. This is a cleanup function.
+//    When a thread exits, mimalloc will call this function.
+//    It will only close the log file for *that specific* thread which is exiting.
+static void mi_thread_log_cleanup(void* arg) {
+    UNUSED(arg);
+    if (g_mi_thread_log_file != NULL) {
+        fputs("--- Mimalloc log ending for this thread ---\n", g_mi_thread_log_file);
+        fclose(g_mi_thread_log_file);
+        g_mi_thread_log_file = NULL;
+    }
+}
+
+
+// 3. The modified log function (high-performance, lock-free)
+static void mi_out_file(const char* msg, void* arg) {
+    UNUSED(arg);
+
+    // 4. Check if *this thread's* file handle has been opened
+    if (g_mi_thread_log_file == NULL) {
+        // This is the first time *this thread* is calling the log function
+
+        // Step 4.1: Get the unique thread ID to use in the filename
+        DWORD thread_id = GetCurrentThreadId();
+
+        char filename[MAX_PATH]; // MAX_PATH is defined in windows.h
+        // Use sprintf_s (Windows safe version) to create the filename
+        sprintf_s(filename, MAX_PATH, "C:\\Users\\pande\\Documents\\mimalloc_log_thread_%lu.txt", thread_id);
+
+        // Step 4.2: Open *this thread's* own log file
+        //    (Note: using "w" for write/overwrite mode. "a" for append would also work)
+        if (fopen_s(&g_mi_thread_log_file, filename, "w") != 0) {
+            // If opening fails (e.g., permissions problem), just give up
+            // g_mi_thread_log_file remains NULL, and this thread will just never log anything.
+            exit(-1);
+            return;
+        }
+
+        // Step 4.3: Register a "thread exit callback"
+        //    This is the *critical* step to prevent file handle leaks
+        //    We are telling mimalloc: "When this thread exits, please call mi_thread_log_cleanup for me"
+        atexit(mi_thread_log_cleanup);
+
+        fputs("--- Mimalloc log starting for this thread ---\n", g_mi_thread_log_file);
+    }
+
+    // Step 5: Write to the log
+    //    There is *no need* for any lock (CRITICAL_SECTION) here, because g_mi_thread_log_file
+    //    is private to this thread, and no other thread can access it.
+    fputs(msg, g_mi_thread_log_file);
+
+    // (Optional): Flush immediately to see logs in real-time
+    fflush(g_mi_thread_log_file);
+}
+
+#endif // MI_MSG_OUTPUT_TO_FILE
 
 // Since an output function can be registered earliest in the `main`
 // function we also buffer output that happens earlier. When
@@ -249,6 +322,13 @@ static void mi_add_stderr_output() {
   mi_assert_internal(mi_out_default == NULL);
   mi_out_buf_flush(&mi_out_stderr, false, NULL); // flush current contents to stderr
   mi_out_default = &mi_out_buf_stderr;           // and add stderr to the delayed output
+}
+
+// add file to the delayed output after the module is loaded
+static void mi_add_file_output() {
+  mi_assert_internal(mi_out_default == NULL);
+  mi_out_buf_flush(&mi_out_file, false, NULL); // flush current contents to stderr
+  mi_out_default = &mi_out_file;           // and add stderr to the delayed output
 }
 
 // --------------------------------------------------------
